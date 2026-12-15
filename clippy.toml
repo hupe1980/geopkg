@@ -2,4 +2,4 @@ allow-indexing-slicing-in-tests = true
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
-doc-valid-idents = ["GeoPackage", "GeoJSON", "WebAssembly", "SQLite", "..", "QGIS"]
+doc-valid-idents = ["GeoPackage", "GeoJSON", "WebAssembly", "SQLite", "..", "QGIS", "FeatureCollection", "GeometryCollection", "EWKB", "geodiff", "GeoPackages", "GeoArrow", "FlatBuffers", "DuckDB"]

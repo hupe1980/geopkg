@@ -25,7 +25,7 @@ dark_theme = "ayu-dark"
 [extra]
 repository = "https://github.com/hupe1980/geopkg"
 crate_name = "geopkg"
-version = "0.0.1"
+version = "0.1.0"
 crates_io = "https://crates.io/crates/geopkg"
 docs_rs = "https://docs.rs/geopkg"
 license = "MIT OR Apache-2.0"

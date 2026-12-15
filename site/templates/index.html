@@ -22,21 +22,82 @@
 {% block content %}
 <div class="wrap">
   <section class="hero">
-    <p class="eyebrow">Rust library · MIT or Apache-2.0</p>
+    <p class="eyebrow">Rust library · version {{ config.extra.version }}</p>
     <h1>GeoPackage in pure Rust</h1>
-    <p class="lede">Read, write and validate GeoPackage files, and sync changesets that geodiff and QGIS understand, without SQLite's C code. Reserved: version 0.0.1 has no API yet.</p>
+    <p class="lede">{{ section.extra.lede }}</p>
     <p class="install"><code>cargo add geopkg</code></p>
     <div class="cta">
-      <a class="btn btn-primary" href="{{ get_url(path='@/docs/status.md') }}">Status</a>
-      <a class="btn" href="{{ config.extra.repository }}">Source</a>
+      <a class="btn btn-primary" href="{{ get_url(path='@/docs/_index.md') }}">Get started</a>
+      <a class="btn" href="{{ config.extra.docs_rs }}">API reference</a>
+      <a class="btn" href="{{ config.extra.repository }}">GitHub</a>
+    </div>
+    <ul class="facts">
+      {%- for f in section.extra.facts %}
+      <li><strong>{{ f.k }}</strong> {{ f.v }}</li>
+      {%- endfor %}
+    </ul>
+  </section>
+
+  <section class="split" aria-labelledby="example">
+    <div>
+      <h2 id="example">Read, edit, validate</h2>
+      <p>A GeoPackage is a SQLite database with a standard layout. geopkg reads and writes SQLite's file format
+      itself, page by page, so the file stays one that QGIS, GDAL and SQLite open, and every commit is atomic
+      as SQLite makes it.</p>
+      <p>Errors say where: a damaged file is an error that names its page, table, row and column, never a
+      panic.</p>
+      <p><a href="{{ get_url(path='@/docs/how-it-works.md') }}">How it works →</a></p>
+    </div>
+    <div>{{ section.content | safe }}</div>
+  </section>
+
+  <section aria-labelledby="features">
+    <h2 id="features">Everything a GeoPackage needs</h2>
+    <div class="grid grid-3">
+      {%- for f in section.extra.features %}
+      <a class="card card-link" href="{{ get_url(path=f.link) }}">
+        <h3>{{ f.title }}</h3>
+        <p>{{ f.text }}</p>
+      </a>
+      {%- endfor %}
     </div>
   </section>
 
-  <section aria-labelledby="faq">
+  <section aria-labelledby="checked">
+    <h2 id="checked">Checked, not claimed</h2>
+    <p>The reference tools are the test oracles. A harness outside the crate runs them on seeded random corpora in
+    every CI run:</p>
+    <div class="grid">
+      {%- for p in section.extra.proofs %}
+      <div class="card">
+        <h3>{{ p.who }}</h3>
+        <p>{{ p.what }}</p>
+      </div>
+      {%- endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="speed">
+    <h2 id="speed">Speed</h2>
+    <p>One million points, geopkg beside GDAL {{ section.extra.bench.gdal }} on an {{ section.extra.bench.machine }}
+    (<code>just bench</code> in the repository):</p>
+    <table>
+      <thead><tr><th>Task</th><th>geopkg</th><th>GDAL</th></tr></thead>
+      <tbody>
+        {%- for r in section.extra.bench.rows %}
+        <tr><td>{{ r.task }}</td><td>{{ r.geopkg }}</td><td>{{ r.gdal }}</td></tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="faq" aria-labelledby="faq">
     <h2 id="faq">Questions</h2>
     {%- for item in section.extra.faq %}
-    <h3>{{ item.q }}</h3>
-    <p>{{ item.a }}</p>
+    <details{% if loop.first %} open{% endif %}>
+      <summary>{{ item.q }}</summary>
+      <p>{{ item.a }}</p>
+    </details>
     {%- endfor %}
   </section>
 </div>

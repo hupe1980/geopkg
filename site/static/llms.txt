@@ -1,8 +1,22 @@
 # geopkg
 
-> GeoPackage in pure Rust: read, write, validate, and sync changesets that geodiff and QGIS understand, without SQLite's C code. MIT OR Apache-2.0. Version 0.0.1 reserves the name; it has no API yet.
+> GeoPackage in pure Rust: read, edit, create and validate GeoPackage files (OGC 12-128), and read, write, apply, diff and rebase the changesets QGIS and geodiff sync with, byte-compatible with geodiff 2.3.2. No SQLite C library, no GDAL, no unsafe code; no_std + alloc and WebAssembly. MIT OR Apache-2.0. Version 0.1.
 
-- Crate: https://crates.io/crates/geopkg
-- API reference: https://docs.rs/geopkg
-- Source: https://github.com/hupe1980/geopkg
-- Status: https://hupe1980.github.io/geopkg/docs/status/
+Install with `cargo add geopkg`. Entry points: `GeoPackage::open(path)`, `GeoPackage::from_bytes(bytes)`, `GeoPackage::create(path)`, `GeoPackage::new()`; `gpkg.layer(name)?.features_in(Envelope)`; `gpkg.edit()?` then `insert`, `update`, `delete`, `apply(&changeset)`, `create_layer(&NewLayer)` and `commit()` (returns the changeset); `gpkg.validate()`; `diff(&base, &modified)`; `Changeset::parse`, `Builder`, `concat`, `rebase`. Errors are `geopkg::Error` with `kind()`, `page()`, `table()`, `row()`, `column()`; malformed input never panics.
+
+## Docs
+
+- [How it works](https://hupe1980.github.io/geopkg/docs/how-it-works/): GeoPackage, SQLite's file format, the R-tree, commits, locks and changesets
+- [Reading](https://hupe1980.github.io/geopkg/docs/reading/): open files and bytes, layers, features, bounding boxes, GeoJSON, Arrow, live WAL files, diff
+- [Writing](https://hupe1980.github.io/geopkg/docs/writing/): edit in place, values and constraints, what a commit keeps, apply changesets, crashes
+- [Creating](https://hupe1980.github.io/geopkg/docs/creating/): new GeoPackage 1.4 files, layers, column types, reference systems
+- [Validating](https://hupe1980.github.io/geopkg/docs/validating/): OGC 12-128 requirements, SQLite's integrity_check
+- [Changesets](https://hupe1980.github.io/geopkg/docs/changesets/): parse, list, write, invert, concat, rebase with conflicts
+- [Features](https://hupe1980.github.io/geopkg/docs/features/): what 0.1 does, how it is checked, what is out of scope
+
+## Reference
+
+- [API reference](https://docs.rs/geopkg)
+- [Crate](https://crates.io/crates/geopkg)
+- [Source](https://github.com/hupe1980/geopkg)
+- [Changelog](https://github.com/hupe1980/geopkg/blob/main/CHANGELOG.md)

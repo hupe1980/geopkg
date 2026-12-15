@@ -121,15 +121,16 @@ h2 { font-size: 1.45rem; margin: 2.6rem 0 0.8rem; }
 h3 { font-size: 1.13rem; margin: 2rem 0 0.5rem; }
 p, ul, ol { max-width: var(--measure); }
 
-/* The anchor Zola inserts next to a heading: present for linking, quiet until hovered. */
-a.zola-anchor {
+/* Zola makes each heading's text a link to itself: it reads as a heading, and a "#" shows on hover. */
+a.zola-anchor { color: inherit; text-decoration: none; }
+a.zola-anchor::after {
+  content: "#";
   margin-left: 0.4rem;
   color: var(--fg-faint);
-  text-decoration: none;
   opacity: 0;
   transition: opacity 0.12s;
 }
-h2:hover a.zola-anchor, h3:hover a.zola-anchor, a.zola-anchor:focus { opacity: 1; }
+a.zola-anchor:hover::after, a.zola-anchor:focus-visible::after { opacity: 1; }
 
 strong { font-weight: 650; }
 em { font-style: italic; }
@@ -214,6 +215,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2.5rem 0; }
   margin: 1.6rem 0;
   max-width: none;
 }
+@media (min-width: 62rem) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card {
   background: var(--bg-raised);
   border: 1px solid var(--line);

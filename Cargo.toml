@@ -1,6 +1,6 @@
 [package]
 name = "geopkg"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "GeoPackage in pure Rust: read, write, validate, and sync changesets that geodiff and QGIS understand, without SQLite's C code"
@@ -10,10 +10,20 @@ repository = "https://github.com/hupe1980/geopkg"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
 keywords = ["geopackage", "gis", "geospatial", "sqlite", "ogc"]
-categories = ["science::geo", "parser-implementations", "encoding", "no-std"]
+categories = ["science::geo", "parser-implementations", "encoding", "no-std", "wasm"]
 include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
+[features]
+default = ["std"]
+## Open and edit files by path (`GeoPackage::open`, `GeoPackage::edit` on a file); without it, geopkg is
+## `no_std` + `alloc` and reads and edits bytes in memory.
+std = ["dep:rustix"]
+
 [dependencies]
+
+# The POSIX record lock SQLite sees, without `unsafe` in geopkg.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["fs", "std"], optional = true }
 
 [package.metadata.docs.rs]
 all-features = true
@@ -22,9 +32,21 @@ rustdoc-args = ["--cfg", "docsrs"]
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)", "cfg(fuzzing)"] }
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
+# Input never panics the library: no indexing, unwrap or panics outside tests.
+indexing_slicing = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Reads the Arrow IPC streams back in tests.
+arrow-array = { version = ">=55, <61", default-features = false }
+arrow-ipc = { version = ">=55, <61", default-features = false }
+arrow-schema = { version = ">=55, <61", default-features = false }

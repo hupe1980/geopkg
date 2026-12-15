@@ -9,6 +9,7 @@ problems, which geopkg reports where the SQLite here does not.
 Usage: check.py <geopkg-binary> [files] [seed]
 """
 
+import difflib
 import json
 import re
 import os
@@ -31,8 +32,13 @@ UNPARSED = {
 STRICTER = {
     # SQLite reports "Page N: never used" for some files and skips the check for others, these among them.
     "a page is used by nothing",
-    # SQLite reports "Bad cell header size" from 3.55; the 3.50 here does not.
+    # SQLite reports "Bad cell header size" from 3.55; 3.50 does not.
     "the header size leaves the payload",
+    # A trigger's statement names no table: SQLite 3.50 refuses the schema as malformed, 3.55 parses a trigger
+    # only when it runs and passes the file.
+    "a trigger names a table that does not exist",
+    # An entry with no type, SQL or root page: SQLite 3.50 refuses the schema as malformed, 3.55 skips it.
+    "an entry's type is not table, index, view or trigger",
 }
 
 
@@ -70,8 +76,9 @@ def sqlite_problems(path):
         message = e.object.decode("utf-8", "replace") if isinstance(e, UnicodeDecodeError) else str(e)
         # The SQL of a trigger or view does not parse: geopkg has no SQL engine and reads neither, and SQLite
         # versions differ here (3.55 parses a trigger when it runs).
-        named = re.match(r"malformed database schema \(([^)]*)\)", message)
-        if named and named.group(1) in UNPARSED:
+        # The damage may be in the entry's name itself, so a name a few bytes from a trigger's or view's counts.
+        named = re.match(r"malformed database schema \((.*?)\)(?: - |$)", message)
+        if named and any(difflib.SequenceMatcher(None, named.group(1), u).ratio() >= 0.8 for u in UNPARSED):
             return "schema-sql"
         return None
 

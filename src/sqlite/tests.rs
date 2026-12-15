@@ -462,20 +462,69 @@ fn a_header_claiming_more_pages_than_the_file_holds_is_one_problem() {
 }
 
 #[test]
-fn a_schema_entry_with_a_damaged_type_counts_as_what_it_creates() {
-    // SQLite reads an entry by its SQL, or an automatic index by its name, and its integrity check passes such a
-    // file: so must geopkg's.
-    let mut bytes = FILE.to_vec();
-    for (entry, name) in
-        [(&b"index"[..], &b"sqlite_autoindex_gpkg_ogr_contents_1"[..]), (b"table", b"points")]
-    {
-        let mut key = entry.to_vec();
-        key.extend_from_slice(name);
-        let at = bytes.windows(key.len()).position(|w| w == key.as_slice()).unwrap();
+fn a_damaged_type_passes_on_an_automatic_index_and_is_refused_on_an_entry_with_sql() {
+    // SQLite knows an automatic index (NULL SQL) by its name and passes the file; it refuses an entry with SQL
+    // whose type is none of the four as a malformed schema. The entry is still read as what its SQL creates.
+    let damage = |kind: &str, name: &str| {
+        let key = alloc::format!("{kind}{name}");
+        let mut bytes = FILE.to_vec();
+        let at = bytes.windows(key.len()).position(|w| w == key.as_bytes()).unwrap();
         bytes[at] = 0xd0;
-    }
-    let db = Database::from_bytes(bytes).unwrap();
+        Database::from_bytes(bytes).unwrap()
+    };
+    let db = damage("index", "sqlite_autoindex_gpkg_ogr_contents_1");
     assert_eq!(db.integrity_check(), Vec::new());
-    assert!(db.table("points").is_ok());
     assert!(db.indexes.iter().any(|i| i.name == "sqlite_autoindex_gpkg_ogr_contents_1"));
+    let db = damage("table", "points");
+    let found = db.integrity_check();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].kind(),
+        &ErrorKind::InvalidSchema("an entry's type is not table, index, view or trigger")
+    );
+    assert!(db.table("points").is_ok());
+}
+
+#[test]
+fn a_trigger_entry_may_differ_from_its_statement_in_name_but_a_table_may_not() {
+    // SQLite names a trigger by its CREATE statement and passes such a file; it refuses the same for a table.
+    // An entry's type and name stand side by side in its record; the name's first byte is changed.
+    for (kind, name, problems) in
+        [("trigger", "rtree_points_geom_update3", 0), ("table", "gpkg_extensions", 1)]
+    {
+        let key = alloc::format!("{kind}{name}");
+        let mut bytes = FILE.to_vec();
+        let at = bytes.windows(key.len()).position(|w| w == key.as_bytes()).unwrap();
+        bytes[at + kind.len()] = b'x';
+        let db = Database::from_bytes(bytes).unwrap();
+        let found = db.integrity_check();
+        let misnamed = found
+            .iter()
+            .filter(|e| e.kind() == &ErrorKind::InvalidSchema("the CREATE statement gives another name"))
+            .count();
+        assert_eq!(misnamed, problems, "{found:?}");
+    }
+}
+
+#[test]
+fn a_trigger_is_named_and_placed_by_its_statement() {
+    // SQLite takes a trigger's name and table from its CREATE TRIGGER statement and passes a file whose entry
+    // says otherwise.
+    for at_name in [true, false] {
+        let key = "triggerrtree_points_geom_update3points";
+        let mut bytes = FILE.to_vec();
+        let at = bytes.windows(key.len()).position(|w| w == key.as_bytes()).unwrap();
+        let skip = if at_name { "trigger".len() } else { "triggerrtree_points_geom_update3".len() };
+        bytes[at + skip] = b'x';
+        let db = Database::from_bytes(bytes).unwrap();
+        assert_eq!(db.integrity_check(), Vec::new());
+        let t = db.triggers.iter().find(|t| t.name == "rtree_points_geom_update3").unwrap();
+        assert_eq!(t.table, "points");
+    }
+    assert_eq!(
+        schema::trigger_table(
+            "CREATE TRIGGER \"t\" AFTER UPDATE OF a, b ON main.\"x y\" BEGIN SELECT 1; END"
+        ),
+        Some("x y".into())
+    );
 }

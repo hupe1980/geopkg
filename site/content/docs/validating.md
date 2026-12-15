@@ -82,9 +82,9 @@ cargo run --example geopkg -- check trees.gpkg      # SQLite's problems, as JSON
 
 geopkg's `integrity_check` is compared with SQLite's on thousands of damaged copies of a GDAL file (bytes
 changed, pages swapped, the end cut off). Whenever SQLite reports a problem, geopkg must report one too, and
-where SQLite reports none, so must geopkg, with two exceptions where geopkg is stricter: pages no tree uses,
-which SQLite skips in some files, and record headers longer than their record, which only some SQLite
-versions report. Faults planted with SQLite into a GDAL file (a wrong application id, a missing reference system, bad
+where SQLite reports none, so must geopkg, except where geopkg is stricter and SQLite versions differ: pages
+no tree uses, record headers longer than their record, a trigger whose statement names no table, and a schema
+entry of no known type. Faults planted with SQLite into a GDAL file (a wrong application id, a missing reference system, bad
 contents, geometry column and extension rows, a dropped trigger, a missing index entry, a dangling foreign key)
 must each be reported under their requirement. GDAL's `validate_gpkg.py` must fail them too, except the missing index
 entry: it checks an R-tree's columns and triggers, not its entries. It also checks the files geopkg creates.

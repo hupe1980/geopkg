@@ -45,14 +45,15 @@ enum Entries {
 }
 
 impl Checker<'_> {
-    /// The schema's rows name what exists (§2.6): each table's CREATE statement parses, each row's name is the
-    /// one its CREATE statement gives, a table's `tbl_name` is its name, an index's and a trigger's name a table
-    /// or view. SQLite refuses a schema that breaks this as malformed.
+    /// The schema's rows name what exists (§2.6): each table's CREATE statement parses, each entry is a table,
+    /// index, view or trigger (or an automatic index known by its name), each table's, index's and view's name is
+    /// the one its CREATE statement gives, a table's `tbl_name` is its name, an index's `tbl_name` and the table
+    /// a trigger's statement is `ON` name a table or view. SQLite refuses a schema that breaks this as malformed.
     fn schema(&mut self) {
         let db = self.db;
         let fail = |why| Error::new(ErrorKind::InvalidSchema(why));
-        for name in &db.misnamed {
-            self.report(fail("the CREATE statement gives another name").in_object(name));
+        for (name, why) in &db.refused {
+            self.report(fail(why).in_object(name));
         }
         // SQLite refuses to open a schema it cannot parse ("malformed database schema").
         for t in db.tables().iter().filter(|t| t.unreadable() == Some(super::UNRECOGNISED_TABLE)) {

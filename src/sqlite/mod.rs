@@ -63,8 +63,8 @@ pub struct Database {
     tables: Vec<Table>,
     pub(crate) indexes: Vec<Index>,
     pub(crate) triggers: Vec<Trigger>,
-    /// Schema rows whose CREATE statement gives another name than the row's.
-    pub(crate) misnamed: Vec<String>,
+    /// Schema entries SQLite refuses as malformed, and why.
+    pub(crate) refused: Vec<(String, &'static str)>,
     #[cfg(feature = "std")]
     pub(crate) path: Option<std::path::PathBuf>,
 }
@@ -379,7 +379,7 @@ impl Database {
             tables: Vec::new(),
             indexes: Vec::new(),
             triggers: Vec::new(),
-            misnamed: Vec::new(),
+            refused: Vec::new(),
             #[cfg(feature = "std")]
             path: None,
         };
@@ -546,36 +546,48 @@ impl Database {
         let mut tables = Vec::new();
         let mut indexes = Vec::new();
         let mut triggers = Vec::new();
-        let mut misnamed = Vec::new();
+        let mut refused = Vec::new();
         for row in self.rows(&schema)? {
             let row = row?;
             let bad =
                 |why| Error::new(ErrorKind::InvalidSchema(why)).in_table("sqlite_schema").in_row(row.rowid);
-            let text = |i| -> Result<Option<String>> {
+            // SQLite takes the bytes as they are (identifiers may hold any byte above 0x7f); a byte sequence
+            // that is not UTF-8 is replaced rather than refused. A type, name or table of another type is read
+            // as text, as SQLite reads it; SQL that is not text is refused, as SQLite refuses it.
+            let text = |i, strict| -> Result<Option<String>> {
                 Ok(match row.get(i)? {
-                    // SQLite takes the bytes as they are (identifiers may hold any byte above 0x7f); a byte
-                    // sequence that is not UTF-8 is replaced rather than refused.
                     Value::Text(t) => Some(String::from_utf8_lossy(t).into_owned()),
                     Value::Null => None,
-                    _ => return Err(bad("a text column holds another type")),
+                    _ if strict => return Err(bad("the SQL column holds another type than text")),
+                    Value::Blob(t) => Some(String::from_utf8_lossy(t).into_owned()),
+                    Value::Integer(n) => Some(n.to_string()),
+                    Value::Real(r) => Some(r.to_string()),
                 })
             };
-            let entry = text(0)?;
-            let name = text(1)?.ok_or_else(|| bad("an entry has no name"))?;
-            let target = text(2)?.unwrap_or_default();
-            let sql = text(4)?;
+            let entry = text(0, false)?;
+            let name = text(1, false)?.ok_or_else(|| bad("an entry has no name"))?;
+            let target = text(2, false)?.unwrap_or_default();
+            let sql = text(4, true)?;
             let created = sql.as_deref().and_then(schema::created);
-            if created.as_ref().is_some_and(|(_, n)| !n.eq_ignore_ascii_case(&name)) {
-                misnamed.push(name.clone());
+            let typed = matches!(entry.as_deref(), Some("table" | "view" | "index" | "trigger"))
+                || sql.is_none() && name.starts_with("sqlite_autoindex_");
+            // SQLite refuses an entry whose type is none of the four, unless it is an automatic index known by
+            // its name, and a table, index or view whose CREATE statement gives another name; it names a
+            // trigger by its statement alone.
+            if !typed {
+                refused.push((name.clone(), "an entry's type is not table, index, view or trigger"));
+            } else if created.as_ref().is_some_and(|(k, n)| *k != "trigger" && !n.eq_ignore_ascii_case(&name))
+            {
+                refused.push((name.clone(), "the CREATE statement gives another name"));
             }
             let root = match row.get(3)? {
                 Value::Integer(r) => u32::try_from(r).unwrap_or(0),
                 _ => 0,
             };
-            // SQLite builds its schema from each entry's SQL, or for an automatic index (NULL SQL) from its
-            // name (file format, section 2.6), so an entry whose type is damaged still counts as what it creates.
-            let kind = match (entry.as_deref(), created) {
-                (Some(k @ ("table" | "view" | "index" | "trigger")), _) | (_, Some((k, _))) => Some(k),
+            // An automatic index (NULL SQL) is known by its name (file format, section 2.6), whatever its type
+            // says, as SQLite knows it; an entry refused above is still read as what its SQL creates.
+            let kind = match (entry.as_deref(), created.as_ref().map(|(k, _)| *k)) {
+                (Some(k @ ("table" | "view" | "index" | "trigger")), _) | (_, Some(k)) => Some(k),
                 (_, None) if sql.is_none() && name.starts_with("sqlite_autoindex_") => Some("index"),
                 _ => None,
             };
@@ -583,7 +595,11 @@ impl Database {
                 Some("table") => tables.push(self.table_from(TableKind::Table, name, target, root, sql)),
                 Some("view") => tables.push(self.table_from(TableKind::View, name, target, root, sql)),
                 Some("index") => indexes.push((name, target, root, sql)),
-                Some("trigger") => triggers.push(Trigger { name, table: target }),
+                // SQLite takes a trigger's name and table from its statement, not from the entry.
+                Some("trigger") => triggers.push(Trigger {
+                    name: created.map_or(name, |(_, n)| n),
+                    table: sql.as_deref().and_then(schema::trigger_table).unwrap_or(target),
+                }),
                 _ => {}
             }
         }
@@ -591,7 +607,7 @@ impl Database {
             indexes.into_iter().map(|(n, t, r, sql)| index_from(&tables, n, t, r, sql.as_deref())).collect();
         self.tables = tables;
         self.triggers = triggers;
-        self.misnamed = misnamed;
+        self.refused = refused;
         Ok(())
     }
 

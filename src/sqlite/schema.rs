@@ -601,6 +601,21 @@ pub(crate) fn created(sql: &str) -> Option<(&'static str, String)> {
     Some((kind, name))
 }
 
+/// The table a `CREATE TRIGGER` statement's `ON` clause names, without a schema prefix ("CREATE TRIGGER",
+/// `lang_createtrigger.html`); `None` when the statement has none. `ON` is a keyword, so its first appearance
+/// as a word is the clause.
+pub(crate) fn trigger_table(sql: &str) -> Option<String> {
+    let mut t = Toks { t: tokens(sql)?, i: 0 };
+    while !t.eat("ON") {
+        t.next()?;
+    }
+    let mut name = t.next()?.name()?;
+    if t.eat_punct('.') {
+        name = t.next()?.name()?;
+    }
+    Some(name)
+}
+
 /// Skips `[IF NOT EXISTS] [schema.]name`.
 fn skip_name(t: &mut Toks) {
     if t.eat("IF") {

@@ -1,0 +1,19 @@
+target/
+
+# Internal design notes and feature specifications: local only, like every sibling.
+/concepts/
+/specs/
+/.specify/
+/.claude/
+
+.DS_Store
+
+# Bug reports and feature requests for upstream tools, collected while working: local only.
+/FEEDBACK_*.md
+
+# The built documentation site
+/site/public/
+
+# Test files are written by the tests themselves.
+*.gpkg
+*.gpkg-*

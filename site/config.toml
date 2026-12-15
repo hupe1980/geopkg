@@ -1,0 +1,31 @@
+base_url = "https://hupe1980.github.io/geopkg"
+title = "geopkg"
+description = "GeoPackage in pure Rust: read, write, validate, and sync changesets that geodiff and QGIS understand, without SQLite's C code."
+default_language = "en"
+author = "hupe1980"
+
+compile_sass = false
+build_search_index = false
+generate_feeds = false
+minify_html = true
+
+[link_checker]
+internal_level = "error"
+
+[markdown]
+insert_anchor_links = "heading"
+smart_punctuation = false
+bottom_footnotes = true
+
+[markdown.highlighting]
+style = "class"
+light_theme = "ayu-light"
+dark_theme = "ayu-dark"
+
+[extra]
+repository = "https://github.com/hupe1980/geopkg"
+crate_name = "geopkg"
+version = "0.0.1"
+crates_io = "https://crates.io/crates/geopkg"
+docs_rs = "https://docs.rs/geopkg"
+license = "MIT OR Apache-2.0"

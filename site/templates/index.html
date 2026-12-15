@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block structured_data %}
+{{ super() }}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {%- for item in section.extra.faq %}
+    {
+      "@type": "Question",
+      "name": {{ item.q | json_encode | safe }},
+      "acceptedAnswer": { "@type": "Answer", "text": {{ item.a | json_encode | safe }} }
+    }{% if not loop.last %},{% endif %}
+    {%- endfor %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <section class="hero">
+    <p class="eyebrow">Rust library · MIT or Apache-2.0</p>
+    <h1>GeoPackage in pure Rust</h1>
+    <p class="lede">Read, write and validate GeoPackage files, and sync changesets that geodiff and QGIS understand, without SQLite's C code. Reserved: version 0.0.1 has no API yet.</p>
+    <p class="install"><code>cargo add geopkg</code></p>
+    <div class="cta">
+      <a class="btn btn-primary" href="{{ get_url(path='@/docs/status.md') }}">Status</a>
+      <a class="btn" href="{{ config.extra.repository }}">Source</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="faq">
+    <h2 id="faq">Questions</h2>
+    {%- for item in section.extra.faq %}
+    <h3>{{ item.q }}</h3>
+    <p>{{ item.a }}</p>
+    {%- endfor %}
+  </section>
+</div>
+{% endblock %}

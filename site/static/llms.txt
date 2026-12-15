@@ -1,0 +1,8 @@
+# geopkg
+
+> GeoPackage in pure Rust: read, write, validate, and sync changesets that geodiff and QGIS understand, without SQLite's C code. MIT OR Apache-2.0. Version 0.0.1 reserves the name; it has no API yet.
+
+- Crate: https://crates.io/crates/geopkg
+- API reference: https://docs.rs/geopkg
+- Source: https://github.com/hupe1980/geopkg
+- Status: https://hupe1980.github.io/geopkg/docs/status/

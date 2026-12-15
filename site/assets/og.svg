@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#14161a"/>
+  <g stroke="#2a2e36" stroke-width="2"><path d="M0 470h1200M0 520h1200M0 570h1200"/></g>
+  <g fill="#7aa7ff"><circle cx="220" cy="470" r="9"/><circle cx="610" cy="520" r="9"/><circle cx="930" cy="570" r="9"/></g>
+  <svg x="80" y="90" width="64" height="64" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1d4ed8"/><path d="M16 6 27 11.5 16 17 5 11.5Z" fill="#fff"/><path d="M5 16.5 16 22l11-5.5M5 21.5 16 27l11-5.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+  <text x="170" y="138" font-family="Helvetica Neue, Arial, sans-serif" font-size="52" font-weight="700" fill="#e8e8e3">geopkg</text>
+  <text x="80" y="265" font-family="Helvetica Neue, Arial, sans-serif" font-size="62" font-weight="700" fill="#e8e8e3">GeoPackage in pure Rust</text>
+  <text x="80" y="335" font-family="Helvetica Neue, Arial, sans-serif" font-size="32" fill="#a8a89f">read · write · validate · sync changesets · WebAssembly</text>
+  <text x="80" y="400" font-family="Menlo, Consolas, monospace" font-size="30" fill="#7aa7ff">cargo add geopkg</text>
+</svg>

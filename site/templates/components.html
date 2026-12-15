@@ -1,0 +1,20 @@
+{#- Rust examples that are also doctests (src/lib.rs compiles every guide):
+    rustdoc's hidden setup lines ("# …") are dropped, and "rust,no_run" and "rust,ignore"
+    are highlighted as Rust. `rust` takes the example as its body, `rust_file` from a file under site/. -#}
+{% component rust() %}
+{% for line in body | split(pat="
+") -%}
+{% if line is not starting_with(pat="# ") and line != "#" -%}
+{{ line | replace(from="```rust,no_run", to="```rust") | replace(from="```rust,ignore", to="```rust") | safe }}
+{% endif -%}
+{% endfor -%}
+{% endcomponent rust %}
+
+{% component rust_file(path) %}
+{% for line in load_data(path=path, format="plain") | split(pat="
+") -%}
+{% if line is not starting_with(pat="# ") and line != "#" -%}
+{{ line | replace(from="```rust,no_run", to="```rust") | replace(from="```rust,ignore", to="```rust") | safe }}
+{% endif -%}
+{% endfor -%}
+{% endcomponent rust_file %}

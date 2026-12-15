@@ -1,0 +1,92 @@
+{#- The one page skeleton. Children override the head blocks; nothing else varies.
+    No JavaScript, no web fonts, no external requests: a documentation page that needs a
+    network round trip to be legible is a documentation page that is sometimes not. -#}
+<!DOCTYPE html>
+<html lang="{{ config.default_language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>{% block head_title %}{{ config.title }}: GeoPackage in pure Rust{% endblock %}</title>
+<meta name="description" content="{% block head_description %}{{ config.description }}{% endblock %}">
+<link rel="canonical" href="{% block head_canonical %}{{ config.base_url }}/{% endblock %}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#13161c" media="(prefers-color-scheme: dark)">
+<meta name="author" content="{{ config.author }}">
+
+{#- Open Graph and Twitter: what a shared link shows, which is most of what a reader sees
+    before deciding to open it. The card is a PNG because most platforms ignore SVG. -#}
+<meta property="og:type" content="{% block head_og_type %}website{% endblock %}">
+<meta property="og:site_name" content="{{ config.title }}">
+<meta property="og:title" content="{% block head_og_title %}{{ config.title }}: GeoPackage in pure Rust{% endblock %}">
+<meta property="og:description" content="{% block head_og_description %}{{ config.description }}{% endblock %}">
+<meta property="og:url" content="{% block head_og_url %}{{ config.base_url }}/{% endblock %}">
+<meta property="og:locale" content="en">
+<meta property="og:image" content="{{ get_url(path='og.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="geopkg: GeoPackage in pure Rust">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{% block head_tw_title %}{{ config.title }}: GeoPackage in pure Rust{% endblock %}">
+<meta name="twitter:image" content="{{ get_url(path='og.png') }}">
+<meta name="twitter:description" content="{% block head_tw_description %}{{ config.description }}{% endblock %}">
+
+<link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ get_url(path='css/main.css') }}">
+<link rel="stylesheet" href="{{ get_url(path='giallo-light.css') }}" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="{{ get_url(path='giallo-dark.css') }}" media="(prefers-color-scheme: dark)">
+
+{#- Structured data, always built with json_encode so a quote in a title cannot break it.
+    The landing page describes the software; documentation pages override this block. -#}
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": {{ config.extra.crate_name | json_encode | safe }},
+  "description": {{ config.description | json_encode | safe }},
+  "codeRepository": {{ config.extra.repository | json_encode | safe }},
+  "programmingLanguage": "Rust",
+  "runtimePlatform": "Rust",
+  "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
+  "url": {{ (config.base_url ~ "/") | json_encode | safe }},
+  "version": {{ config.extra.version | json_encode | safe }},
+  "keywords": "GeoPackage, gpkg, OGC 12-128, SQLite file format, R-tree, spatial index, changeset, geodiff, QGIS, offline sync, WebAssembly, Rust"
+}
+</script>
+{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <a class="brand" href="{{ get_url(path='@/_index.md') }}" aria-label="{{ config.extra.crate_name }} home">
+    <img class="brand-mark" src="{{ get_url(path='favicon.svg') }}" alt="" width="22" height="22">
+    <span class="brand-name">{{ config.extra.crate_name }}</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="{{ get_url(path='@/docs/_index.md') }}">Docs</a>
+    <a href="{{ config.extra.docs_rs }}">API</a>
+    <a href="{{ config.extra.crates_io }}">crates.io</a>
+    <a href="{{ config.extra.repository }}">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site">
+  <p>
+    <strong>{{ config.extra.crate_name }}</strong>: {{ config.extra.license }}.
+    <a href="{{ config.extra.repository }}">Source</a> ·
+    <a href="{{ config.extra.repository }}/blob/main/CHANGELOG.md">Changelog</a> ·
+    <a href="{{ config.extra.repository }}/blob/main/SECURITY.md">Security</a>
+  </p>
+  <p class="muted">
+    Not affiliated with or endorsed by the Open Geospatial Consortium, the SQLite project, GDAL or Lutra Consulting.
+  </p>
+</footer>
+</body>
+</html>

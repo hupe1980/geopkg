@@ -48,7 +48,7 @@ fn value(input: &mut Input<'_>, owned: &mut Vec<Vec<u8>>) -> Option<usize> {
         }
         5 => {
             let (x, y) = (f64::from_bits(input.int() as u64), f64::from_bits(input.int() as u64));
-            Geometry::point(4326, x, y)
+            Geometry::point(4326, [x, y])
         }
         _ => i64::from(input.byte().unwrap_or(0) % 40).to_le_bytes().to_vec(),
     };

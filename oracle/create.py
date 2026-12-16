@@ -90,6 +90,63 @@ def blob(srs, kind, rng):
     return b"GP\x00" + bytes([0b11]) + struct.pack("<i4d", srs, min(xs), max(xs), min(ys), max(ys)) + body
 
 
+def shape(srs, code, rng):
+    """Coordinates for geopkg's constructors (CLI value `shape`, codes 1 to 6) and the blob OGC 12-128 Table 3
+    makes of them: little-endian ISO WKB, rings closed, an xy envelope or the empty flag."""
+    def line(n):
+        return [list(p) for p in coords(rng, n)]
+
+    def ring():
+        r = line(rng.randint(3, 6))
+        return r + [r[0]] if rng.random() < 0.5 else r  # open rings are closed by the constructor
+
+    def closed(r):
+        return r if r[0] == r[-1] else r + [r[0]]
+
+    def positions(pts):
+        return struct.pack("<I", len(pts)) + b"".join(struct.pack("<dd", *p) for p in pts)
+
+    if code == 1:
+        c = line(1)[0]
+        body, pts = struct.pack("<BIdd", 1, 1, *c), [c]
+    elif code == 2:
+        c = line(rng.choice([0, 2, 5]))
+        body, pts = struct.pack("<BI", 1, 2) + positions(c), c
+    elif code == 3:
+        c = [ring() for _ in range(rng.randint(0, 2))]
+        rings = [closed(r) for r in c]
+        body = struct.pack("<BII", 1, 3, len(rings)) + b"".join(positions(r) for r in rings)
+        pts = [p for r in rings for p in r]
+    elif code == 4:
+        c = line(rng.randint(0, 4))
+        body, pts = struct.pack("<BII", 1, 4, len(c)) + b"".join(struct.pack("<BIdd", 1, 1, *p) for p in c), c
+    elif code == 5:
+        c = [line(rng.choice([0, 2, 3])) for _ in range(rng.randint(0, 3))]
+        body = struct.pack("<BII", 1, 5, len(c)) + b"".join(struct.pack("<BI", 1, 2) + positions(l) for l in c)
+        pts = [p for l in c for p in l]
+    else:
+        c = [[ring()] for _ in range(rng.randint(0, 3))]
+        body = struct.pack("<BII", 1, 6, len(c)) + b"".join(
+            struct.pack("<BII", 1, 3, 1) + positions(closed(r[0])) for r in c)
+        pts = [p for poly in c for p in closed(poly[0])]
+    if not pts:
+        return c, b"GP\x00" + bytes([0b10001]) + struct.pack("<i", srs) + body
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return c, b"GP\x00" + bytes([0b11]) + struct.pack("<i4d", srs, min(xs), max(xs), min(ys), max(ys)) + body
+
+
+def geometry_value(srs, kind, rng):
+    """A row's geometry: half of those the constructors can make go through them (`shape`), checked against
+    this module's encoder; the rest as blobs."""
+    if kind == "GEOMETRY":
+        kind = rng.choice(["POINT", "LINESTRING", "POLYGON", "MULTIPOINT", "GEOMETRYCOLLECTION"])
+    code = CODES[kind]
+    if code <= 6 and rng.random() < 0.5:
+        c, want = shape(srs, code, rng)
+        return {"shape": {"srs": srs, "type": code, "coordinates": c}, "blob": want.hex()}
+    return {"blob": blob(srs, kind, rng).hex()}
+
+
 def envelope(g):
     """minx, maxx, miny, maxy from a blob's header, or None when empty."""
     if g is None or g[3] & 0b10000:
@@ -154,7 +211,7 @@ def make_spec(rng):
         for i in range(rng.choice([0, 1, 5, 60, 300])):
             row = {}
             if kind is not None and rng.random() < 0.95:
-                row["geom"] = {"blob": blob(srs, kind, rng).hex()}
+                row["geom"] = geometry_value(srs, kind, rng)
             for c in columns:
                 if c.get("unique") or c.get("not_null") and "default" not in c or rng.random() < 0.8:
                     row[c["name"]] = encode(value(c["type"], rng, i))

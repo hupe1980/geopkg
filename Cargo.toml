@@ -1,6 +1,6 @@
 [package]
 name = "geopkg"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "GeoPackage in pure Rust: read, write, validate, and sync changesets that geodiff and QGIS understand, without SQLite's C code"

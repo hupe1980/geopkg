@@ -6,7 +6,7 @@ use geopkg::{
 };
 
 fn point(x: f64, y: f64) -> Vec<u8> {
-    Geometry::point(4326, x, y)
+    Geometry::point(4326, [x, y])
 }
 
 fn sound(gpkg: &GeoPackage) {
@@ -132,7 +132,7 @@ fn geometries_must_fit_their_layer() {
     edit.create_layer(&NewLayer::features("any", GeometryType::Geometry, 0)).unwrap();
     let e = edit.insert("any", &[("geom", point(1.0, 2.0).as_slice().into())]).unwrap_err();
     assert!(matches!(e.kind(), ErrorKind::GeometryMismatch(_)), "srs 4326 in a layer of srs 0: {e}");
-    edit.insert("any", &[("geom", Geometry::point(0, 1.0, 2.0).as_slice().into())]).unwrap();
+    edit.insert("any", &[("geom", Geometry::point(0, [1.0, 2.0]).as_slice().into())]).unwrap();
     edit.create_layer(&NewLayer::features("z", GeometryType::Point, 4326).z(Dimension::Mandatory)).unwrap();
     let e = edit.insert("z", &[("geom", point(1.0, 2.0).as_slice().into())]).unwrap_err();
     assert!(matches!(e.kind(), ErrorKind::GeometryMismatch("the layer requires z values")), "{e}");
@@ -270,4 +270,36 @@ fn a_file_is_created_complete_and_never_over_another() {
     let gpkg = GeoPackage::open(&path).unwrap();
     assert_eq!(gpkg.layer("p").unwrap().count().unwrap(), 1, "the file is unchanged");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn lines_and_polygons_from_coordinates_go_in_and_come_back() {
+    use geopkg::Shape;
+    let mut gpkg = GeoPackage::new().unwrap();
+    let mut edit = gpkg.edit().unwrap();
+    edit.create_layer(&NewLayer::features("roads", GeometryType::LineString, 4326).z(Dimension::Mandatory))
+        .unwrap();
+    edit.create_layer(&NewLayer::features("parks", GeometryType::MultiPolygon, 4326)).unwrap();
+    let road = Geometry::line_string(4326, &[[13.40, 52.52, 34.0], [13.41, 52.53, 35.5]]).unwrap();
+    edit.insert("roads", &[("geom", (&road).into())]).unwrap();
+    let park = Geometry::multi_polygon(4326, &[[[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]]]]).unwrap();
+    edit.insert("parks", &[("geom", (&park).into())]).unwrap();
+    // A layer of line strings takes no polygon.
+    let square = Geometry::polygon(4326, &[[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]]).unwrap();
+    assert!(matches!(
+        edit.insert("parks", &[("geom", (&square).into())]).unwrap_err().kind(),
+        ErrorKind::GeometryMismatch { .. }
+    ));
+    edit.commit().unwrap();
+    sound(&gpkg);
+    assert!(gpkg.validate().is_conforming(), "{}", gpkg.validate());
+
+    let roads = gpkg.layer("roads").unwrap();
+    let found = roads.features_in(Envelope::new(13.0, 52.0, 14.0, 53.0)).unwrap().next().unwrap().unwrap();
+    let Shape::LineString(line) = found.geometry().unwrap().unwrap().shape().unwrap() else { panic!() };
+    let z: Vec<Option<f64>> = line.map(|c| c.z).collect();
+    assert_eq!(z, [Some(34.0), Some(35.5)]);
+    let parks = gpkg.layer("parks").unwrap();
+    let extent = parks.features_in(Envelope::new(1.0, 1.0, 1.5, 1.5)).unwrap().count();
+    assert_eq!(extent, 1);
 }

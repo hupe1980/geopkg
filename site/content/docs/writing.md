@@ -9,7 +9,7 @@ that GDAL, QGIS and SQLite itself open, and every commit returns the changeset g
 
 ```toml
 [dependencies]
-geopkg = "0.1"
+geopkg = "0.2"
 ```
 
 ## Edit a file
@@ -22,8 +22,8 @@ use geopkg::{GeoPackage, Geometry};
 let mut gpkg = GeoPackage::open("trees.gpkg")?;
 let mut edit = gpkg.edit()?;
 
-let point = Geometry::point(4326, 13.40, 52.52);
-let id = edit.insert("trees", &[("geom", point.as_slice().into()), ("species", "Linde".into())])?;
+let point = Geometry::point(4326, [13.40, 52.52]);
+let id = edit.insert("trees", &[("geom", (&point).into()), ("species", "Linde".into())])?;
 edit.update("trees", 17, &[("height", 12.5.into())])?;
 edit.delete("trees", 23)?;
 
@@ -69,8 +69,28 @@ feature's id: one more than the largest, or past the table's `sqlite_sequence` v
 `NOT NULL`, `UNIQUE` and `PRIMARY KEY` are checked before anything is written. A broken constraint is an
 error that names the table, row and column, and the edit goes on as if the call had not been made.
 
-Geometries are GeoPackage geometry blobs. `Geometry::point(srs_id, x, y)` makes a point;
-`Geometry::encode(srs_id, &wkb)` wraps any well-known binary with its envelope.
+## Geometries
+
+{% <rust> %}
+```rust,no_run
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let mut gpkg = geopkg::GeoPackage::new()?;
+# let mut edit = gpkg.edit()?;
+use geopkg::Geometry;
+
+let road = Geometry::line_string(4326, &[[13.40, 52.52], [13.41, 52.53]])?;
+let park = Geometry::polygon(4326, &[[[13.0, 52.0], [13.1, 52.0], [13.1, 52.1]]])?; // closed for you
+let track = Geometry::line_string(4326, &[[13.40, 52.52, 34.0], [13.41, 52.53, 35.5]])?; // with z
+edit.insert("roads", &[("geom", (&road).into())])?;
+# Ok(()) }
+```
+{% </rust> %}
+
+`point`, `line_string`, `polygon`, `multi_point`, `multi_line_string` and `multi_polygon` take `[x, y]` or
+`[x, y, z]` positions and return the blob a layer stores: the GeoPackage header with the envelope, then
+well-known binary. No positions make the empty geometry. A ring whose last position differs from its first is
+closed. For curves, collections or m values, `Geometry::encode(srs_id, &wkb)` wraps your own well-known binary.
+A geometry that does not fit its layer's type, dimensions or reference system is `ErrorKind::GeometryMismatch`.
 
 ## What a commit keeps
 

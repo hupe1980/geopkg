@@ -23,7 +23,8 @@ edit.create_layer(
         .column("tag", DataType::Integer).unique()
         .description("street trees"),
 )?;
-edit.insert("trees", &[("geom", Geometry::point(4326, 13.40, 52.52).as_slice().into()), ("species", "Linde".into())])?;
+let tree = Geometry::point(4326, [13.40, 52.52]);
+edit.insert("trees", &[("geom", (&tree).into()), ("species", "Linde".into())])?;
 edit.commit()?;
 # Ok(()) }
 ```
@@ -52,7 +53,8 @@ edit.add_srs(&geopkg::Srs::new(25832, "ETRS89 / UTM zone 32N", "EPSG", 25832, wk
 `NewLayer::features(name, geometry_type, srs_id)` makes a feature table: an `fid` key, a geometry column
 (`geom`, or `geometry_column(name)`), and a spatial index unless `spatial_index(false)`. `z(Dimension)` and
 `m(Dimension)` say whether coordinates carry them (`Prohibited`, `Mandatory` or `Optional`). Every
-`GeometryType` can be the layer's, the curves of Annex G included. `NewLayer::attributes(name)` makes a table
+`GeometryType` can be the layer's, the curves of Annex G included. [Writing](@/docs/writing.md#geometries)
+shows how to make the geometries. `NewLayer::attributes(name)` makes a table
 without geometry.
 
 Columns take the types of the standard's Table 1, `DataType::ALL`: `BOOLEAN`, `TINYINT`, `SMALLINT`,

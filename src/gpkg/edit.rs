@@ -76,8 +76,8 @@ impl Plan {
 /// # let bytes = std::fs::read("tests/data/points.gpkg").unwrap();
 /// let mut gpkg = geopkg::GeoPackage::from_bytes(bytes)?;
 /// let mut edit = gpkg.edit()?;
-/// let point = geopkg::Geometry::point(4326, 13.4, 52.5);
-/// let id = edit.insert("points", &[("geom", point.as_slice().into()), ("name", "Linde".into())])?;
+/// let point = geopkg::Geometry::point(4326, [13.4, 52.5]);
+/// let id = edit.insert("points", &[("geom", (&point).into()), ("name", "Linde".into())])?;
 /// edit.update("points", id, &[("population", 12.into())])?;
 /// edit.delete("points", 1)?;
 /// let changeset = edit.commit()?; // what geodiff would diff between before and after

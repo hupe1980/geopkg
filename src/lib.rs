@@ -34,7 +34,7 @@
 //! | write one | [`Builder`] |
 //! | undo, squash | [`Changeset::invert`], [`concat()`] |
 //! | merge offline edits | [`rebase`], [`Rebase::resolve`], [`Rebase::finish`] |
-//! | geometry blobs | [`Geometry::parse`], [`Geometry::point`], [`Geometry::encode`] |
+//! | geometries | [`Geometry::point`], [`Geometry::line_string`], [`Geometry::polygon`] and the multi types; [`Geometry::parse`], then [`Geometry::shape`] for the coordinates |
 //!
 //! The crate is `no_std` with `alloc`. The `std` feature, on by default, opens files by path and takes the file
 //! lock on Unix through its one dependency, `rustix`. Input never panics: every malformation is an [`Error`]
@@ -71,7 +71,7 @@ pub use changeset::{
     Schema, Table, concat, diff, rebase,
 };
 pub use error::{Error, ErrorKind, Result};
-pub use geometry::{Envelope, Geometry, GeometryType};
+pub use geometry::{Coord, Envelope, Geometry, GeometryType, Shape};
 pub use gpkg::{
     ArrowStream, DataType, Dimension, Edit, Feature, Features, Finding, GeoPackage, Layer, LayerKind,
     NewLayer, Report, Srs, validate,

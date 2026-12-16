@@ -47,8 +47,8 @@ Edit it in place, and get back the changeset geodiff would write for the edit:
 # std::fs::copy("tests/data/points.gpkg", &path).unwrap();
 let mut gpkg = geopkg::GeoPackage::open(&path)?;
 let mut edit = gpkg.edit()?; // locked as SQLite locks it
-let point = geopkg::Geometry::point(4326, 13.40, 52.52);
-edit.insert("points", &[("geom", point.as_slice().into()), ("name", "Linde".into())])?;
+let point = geopkg::Geometry::point(4326, [13.40, 52.52]);
+edit.insert("points", &[("geom", (&point).into()), ("name", "Linde".into())])?;
 edit.update("points", 5, &[("name", "renamed".into())])?;
 let changeset = edit.commit()?; // atomic, the spatial index and counts kept
 # assert!(!changeset.is_empty());
@@ -65,7 +65,8 @@ use geopkg::{DataType, GeoPackage, Geometry, GeometryType, NewLayer};
 let mut gpkg = GeoPackage::create(&path)?; // GeoPackage 1.4, complete or not there at all
 let mut edit = gpkg.edit()?;
 edit.create_layer(&NewLayer::features("trees", GeometryType::Point, 4326).column("species", DataType::Text))?;
-edit.insert("trees", &[("geom", Geometry::point(4326, 13.40, 52.52).as_slice().into())])?;
+let tree = Geometry::point(4326, [13.40, 52.52]);
+edit.insert("trees", &[("geom", (&tree).into())])?;
 edit.commit()?;
 println!("{}", gpkg.validate()); // conforms to GeoPackage 1.4.0
 # assert!(gpkg.validate().is_conforming());
@@ -80,6 +81,7 @@ println!("{}", gpkg.validate()); // conforms to GeoPackage 1.4.0
 | open a file, or bytes in memory | `GeoPackage::open(path)`, `GeoPackage::from_bytes(bytes)`; a running QGIS's `-wal` and a crashed writer's `-journal` read as SQLite would |
 | layers | `layers()`, `layer(name)`: geometry column and type, reference system, extent, feature count |
 | features | `features()` in id order, `feature(id)`, `features_in(bbox)` through the R-tree; values by column name, zero-copy |
+| geometries | `Geometry::point`, `line_string`, `polygon` and the multi types from `[x, y]` or `[x, y, z]`; `geometry.shape()`: the coordinates as a typed view, zero-copy |
 | GeoJSON, Arrow | `to_geojson()`; `to_arrow(rows)`, an Arrow IPC stream with GeoArrow WKB for arrow-rs, pyarrow, Polars and DuckDB |
 | edit | `gpkg.edit()`, then `insert`, `update`, `delete` or `apply(&changeset)`, and `commit()`: in place under SQLite's lock, atomic, the R-tree, indexes, counts and extents kept; returns the changeset |
 | create | `GeoPackage::create(path)` or `GeoPackage::new()`, then `create_layer(&NewLayer)`: any geometry type with z and m, typed columns, constraints, a spatial index |

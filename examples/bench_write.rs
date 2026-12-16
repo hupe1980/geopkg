@@ -16,7 +16,7 @@ use geopkg::{DataType, GeoPackage, Geometry, GeometryType, NewLayer, Value};
 /// The points GDAL writes too: built before the clock starts, as GDAL's are in oracle/bench.py.
 fn points(n: u32) -> Vec<Vec<u8>> {
     (0..n)
-        .map(|i| Geometry::point(4326, f64::from(i % 1000) + 0.5, f64::from(i / 1000 % 1000) + 0.5))
+        .map(|i| Geometry::point(4326, [f64::from(i % 1000) + 0.5, f64::from(i / 1000 % 1000) + 0.5]))
         .collect()
 }
 

@@ -14,7 +14,7 @@ fn base() -> GeoPackage {
     )
     .unwrap();
     for i in 0..3 {
-        let g = Geometry::point(4326, f64::from(i), f64::from(i));
+        let g = Geometry::point(4326, [f64::from(i), f64::from(i)]);
         edit.insert("places", &[("geom", g.as_slice().into()), ("name", "p".into())]).unwrap();
     }
     edit.create_layer(&NewLayer::attributes("notes").column("size", DataType::SmallInt)).unwrap();

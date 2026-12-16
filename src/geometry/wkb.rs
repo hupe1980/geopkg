@@ -1,25 +1,33 @@
-//! Well-known binary to GeoJSON.
+//! Reading well-known binary: the byte-order mark and type of each geometry, counts checked against the input,
+//! and the bounds of its coordinates.
 //!
 //! OGC 06-103r4 (Simple Feature Access, Part 1) §8.2 "Well-known Binary Representation for Geometry": a
 //! byte-order mark (0 big-endian, 1 little-endian), a uint32 type, then the coordinates; ISO type codes add
 //! 1000 for Z, 2000 for M and 3000 for ZM. The EWKB high-bit flags (`0x8000_0000` Z, `0x4000_0000` M) are
 //! accepted as well. GeoPackage encodes an empty point as NaN coordinates (OGC 12-128 §2.1.3.1.1).
-//! GeoJSON (RFC 7946 §3.1) has Point to GeometryCollection and keeps a third coordinate; M is dropped.
-
-use alloc::string::String;
 
 use crate::error::{Error, ErrorKind, Result};
-use crate::json;
 
 /// Deepest nesting of collections accepted.
-const MAX_DEPTH: usize = 32;
+pub(super) const MAX_DEPTH: usize = 32;
 
-struct Reader<'a> {
-    buf: &'a [u8],
-    pos: usize,
+pub(super) struct Reader<'a> {
+    pub(super) buf: &'a [u8],
+    pub(super) pos: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    /// The next `n` bytes.
+    pub(super) fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        let b = self
+            .pos
+            .checked_add(n)
+            .and_then(|end| self.buf.get(self.pos..end))
+            .ok_or_else(|| Error::at(ErrorKind::UnexpectedEnd, self.pos))?;
+        self.pos += n;
+        Ok(b)
+    }
+
     fn byte(&mut self) -> Result<u8> {
         let b = *self.buf.get(self.pos).ok_or_else(|| Error::at(ErrorKind::UnexpectedEnd, self.pos))?;
         self.pos += 1;
@@ -36,12 +44,12 @@ impl Reader<'_> {
         Ok(b)
     }
 
-    fn u32(&mut self, little: bool) -> Result<u32> {
+    pub(super) fn u32(&mut self, little: bool) -> Result<u32> {
         let b = self.bytes::<4>()?;
         Ok(if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
     }
 
-    fn f64(&mut self, little: bool) -> Result<f64> {
+    pub(super) fn f64(&mut self, little: bool) -> Result<f64> {
         let b = self.bytes::<8>()?;
         Ok(f64::from_bits(if little { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) }))
     }
@@ -51,7 +59,7 @@ impl Reader<'_> {
     }
 
     /// A count of elements of at least `min` bytes each, checked against the rest of the input.
-    fn count(&mut self, little: bool, min: usize) -> Result<usize> {
+    pub(super) fn count(&mut self, little: bool, min: usize) -> Result<usize> {
         let at = self.pos;
         let n = self.u32(little)?;
         let n = usize::try_from(n).map_err(|_| Error::at(ErrorKind::LengthTooLarge(u64::from(n)), at))?;
@@ -63,15 +71,15 @@ impl Reader<'_> {
 }
 
 #[derive(Clone, Copy)]
-struct Header {
-    little: bool,
-    base: u32,
-    z: bool,
-    m: bool,
+pub(super) struct Header {
+    pub(super) little: bool,
+    pub(super) base: u32,
+    pub(super) z: bool,
+    pub(super) m: bool,
 }
 
 impl Header {
-    fn read(r: &mut Reader<'_>) -> Result<Self> {
+    pub(super) fn read(r: &mut Reader<'_>) -> Result<Self> {
         let at = r.pos;
         let little = match r.byte()? {
             0 => false,
@@ -92,7 +100,7 @@ impl Header {
         Ok(Self { little, base, z, m })
     }
 
-    fn dims(self) -> usize {
+    pub(super) fn dims(self) -> usize {
         2 + usize::from(self.z) + usize::from(self.m)
     }
 }
@@ -177,126 +185,4 @@ fn bounds(r: &mut Reader<'_>, acc: &mut Option<super::Envelope>, curves: bool, d
         }
         _ => Err(Error::at(ErrorKind::UnsupportedGeometryType(head.base), at + 1)),
     }
-}
-
-/// Writes the geometry in `wkb` as a GeoJSON geometry object.
-pub(crate) fn geojson(wkb: &[u8], out: &mut String) -> Result<()> {
-    let mut r = Reader { buf: wkb, pos: 0 };
-    geometry(&mut r, out, 0, None)
-}
-
-fn geometry(r: &mut Reader<'_>, out: &mut String, depth: usize, expected: Option<u32>) -> Result<()> {
-    if depth > MAX_DEPTH {
-        return Err(Error::at(ErrorKind::GeometryTooDeep, r.pos));
-    }
-    let at = r.pos;
-    let h = Header::read(r)?;
-    if expected.is_some_and(|e| e != h.base) {
-        return Err(Error::at(ErrorKind::InvalidGeometryPart(h.base), at));
-    }
-    let point_bytes = 8 * h.dims();
-    let name = match h.base {
-        1 => "Point",
-        2 => "LineString",
-        3 => "Polygon",
-        4 => "MultiPoint",
-        5 => "MultiLineString",
-        6 => "MultiPolygon",
-        7 => "GeometryCollection",
-        _ => return Err(Error::at(ErrorKind::UnsupportedGeometryType(h.base), at + 1)),
-    };
-    out.push_str("{\"type\":\"");
-    out.push_str(name);
-    if h.base == 7 {
-        out.push_str("\",\"geometries\":[");
-        let n = r.count(h.little, 9)?;
-        for i in 0..n {
-            if i > 0 {
-                out.push(',');
-            }
-            geometry(r, out, depth + 1, None)?;
-        }
-        out.push_str("]}");
-        return Ok(());
-    }
-    out.push_str("\",\"coordinates\":");
-    match h.base {
-        1 => point(r, out, h)?,
-        2 => points(r, out, h, point_bytes)?,
-        3 => rings(r, out, h, point_bytes)?,
-        _ => {
-            // Multi-geometries: each part is a whole geometry of the matching single type.
-            let part = h.base - 3;
-            let n = r.count(h.little, 9)?;
-            out.push('[');
-            for i in 0..n {
-                if i > 0 {
-                    out.push(',');
-                }
-                let at = r.pos;
-                let ph = Header::read(r)?;
-                if ph.base != part {
-                    return Err(Error::at(ErrorKind::InvalidGeometryPart(ph.base), at));
-                }
-                match part {
-                    1 => point(r, out, ph)?,
-                    2 => points(r, out, ph, 8 * ph.dims())?,
-                    _ => rings(r, out, ph, 8 * ph.dims())?,
-                }
-            }
-            out.push(']');
-        }
-    }
-    out.push('}');
-    Ok(())
-}
-
-#[allow(clippy::many_single_char_names)] // x, y, z are the coordinates
-fn point(r: &mut Reader<'_>, out: &mut String, h: Header) -> Result<()> {
-    let x = r.f64(h.little)?;
-    let y = r.f64(h.little)?;
-    let z = if h.z { Some(r.f64(h.little)?) } else { None };
-    if h.m {
-        r.f64(h.little)?;
-    }
-    if x.is_nan() && y.is_nan() {
-        out.push_str("[]");
-        return Ok(());
-    }
-    out.push('[');
-    json::real(out, x);
-    out.push(',');
-    json::real(out, y);
-    if let Some(z) = z {
-        out.push(',');
-        json::real(out, z);
-    }
-    out.push(']');
-    Ok(())
-}
-
-fn points(r: &mut Reader<'_>, out: &mut String, h: Header, point_bytes: usize) -> Result<()> {
-    let n = r.count(h.little, point_bytes)?;
-    out.push('[');
-    for i in 0..n {
-        if i > 0 {
-            out.push(',');
-        }
-        point(r, out, h)?;
-    }
-    out.push(']');
-    Ok(())
-}
-
-fn rings(r: &mut Reader<'_>, out: &mut String, h: Header, point_bytes: usize) -> Result<()> {
-    let n = r.count(h.little, 4)?;
-    out.push('[');
-    for i in 0..n {
-        if i > 0 {
-            out.push(',');
-        }
-        points(r, out, h, point_bytes)?;
-    }
-    out.push(']');
-    Ok(())
 }

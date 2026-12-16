@@ -150,6 +150,13 @@ impl<'a> From<&'a [u8]> for Value<'a> {
     }
 }
 
+impl<'a> From<&'a alloc::vec::Vec<u8>> for Value<'a> {
+    /// A blob, such as a geometry from [`Geometry::point`](crate::Geometry::point).
+    fn from(v: &'a alloc::vec::Vec<u8>) -> Self {
+        Value::Blob(v)
+    }
+}
+
 impl<'a, T: Into<Value<'a>>> From<Option<T>> for Value<'a> {
     fn from(v: Option<T>) -> Self {
         v.map_or(Self::Null, Into::into)

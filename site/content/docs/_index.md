@@ -8,7 +8,7 @@ page_template = "page.html"
 
 ```toml
 [dependencies]
-geopkg = "0.1"
+geopkg = "0.2"
 ```
 
 The default feature `std` opens files by path and takes SQLite's lock on Unix. Without it

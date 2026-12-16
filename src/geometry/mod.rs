@@ -6,9 +6,16 @@
 //! extended type, bit 4 empty geometry, bits 3–1 envelope contents indicator (0 none, 1 xy, 2 xyz, 3 xym,
 //! 4 xyzm), bit 0 byte order of the header (1 little-endian).
 
+mod build;
+mod shape;
 mod wkb;
 
 use alloc::string::String;
+use alloc::vec::Vec;
+
+pub use build::Position;
+use build::{Writer, fits, size};
+pub use shape::{Coord, Coords, LineStrings, Points, Polygons, Rings, Shape, Shapes};
 
 /// A geometry type of OGC 12-128 Annex G: the core types (codes 0–7) and the non-linear extension types (8–14).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -275,10 +282,10 @@ impl<'a> Geometry<'a> {
     /// # Errors
     ///
     /// Malformed or unsupported well-known binary.
-    pub fn encode(srs_id: i32, wkb: &[u8]) -> Result<alloc::vec::Vec<u8>> {
+    pub fn encode(srs_id: i32, wkb: &[u8]) -> Result<Vec<u8>> {
         let envelope =
             wkb::envelope(wkb)?.filter(|e| ![e.min_x, e.max_x, e.min_y, e.max_y].iter().any(|v| v.is_nan()));
-        let mut out = alloc::vec::Vec::with_capacity(40 + wkb.len());
+        let mut out = Vec::with_capacity(40 + wkb.len());
         out.extend_from_slice(b"GP\0");
         if let Some(e) = envelope {
             out.push(0b0000_0011);
@@ -294,13 +301,123 @@ impl<'a> Geometry<'a> {
         Ok(out)
     }
 
-    /// A GeoPackage geometry blob of a two-dimensional point.
-    pub fn point(srs_id: i32, x: f64, y: f64) -> alloc::vec::Vec<u8> {
-        let mut wkb = alloc::vec![1, 1, 0, 0, 0];
-        wkb.extend_from_slice(&x.to_le_bytes());
-        wkb.extend_from_slice(&y.to_le_bytes());
-        // A point's well-known binary is always well formed.
-        Self::encode(srs_id, &wkb).unwrap_or_default()
+    /// A point: `[x, y]`, or `[x, y, z]`. NaN x and y make the empty point (OGC 12-128 Requirement 19).
+    ///
+    /// ```
+    /// let blob = geopkg::Geometry::point(4326, [13.40, 52.52]);
+    /// # assert_eq!(geopkg::Geometry::parse(&blob).unwrap().envelope().map(|e| e.max_y), Some(52.52));
+    /// ```
+    pub fn point<P: Position>(srs_id: i32, position: P) -> Vec<u8> {
+        let mut w = Writer::new(srs_id, 5 + size::<P>());
+        w.header::<P>(1);
+        w.position(&position);
+        w.finish()
+    }
+
+    /// A line string through `positions`; none makes the empty line string.
+    ///
+    /// ```
+    /// # fn main() -> Result<(), geopkg::Error> {
+    /// let blob = geopkg::Geometry::line_string(4326, &[[13.40, 52.52], [13.38, 52.51]])?;
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `LengthTooLarge` for more than 2³²−1 positions, which well-known binary cannot count.
+    pub fn line_string<P: Position>(srs_id: i32, positions: &[P]) -> Result<Vec<u8>> {
+        let mut w = Writer::new(srs_id, 9 + positions.len().saturating_mul(size::<P>()));
+        w.header::<P>(2);
+        w.positions(positions, false)?;
+        Ok(w.finish())
+    }
+
+    /// A polygon of `rings`, the exterior first, then the holes. A ring whose last position differs from its
+    /// first is closed by repeating the first (OGC 06-103r4 §6.1.7.1); none makes the empty polygon.
+    ///
+    /// ```
+    /// # fn main() -> Result<(), geopkg::Error> {
+    /// let square = geopkg::Geometry::polygon(4326, &[[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]])?;
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `LengthTooLarge` for more than 2³²−1 rings or positions in a ring.
+    pub fn polygon<P: Position, R: AsRef<[P]>>(srs_id: i32, rings: &[R]) -> Result<Vec<u8>> {
+        fits(rings.len())?;
+        let mut w = Writer::new(srs_id, 9 + rings_size(rings));
+        w.header::<P>(3);
+        w.count(rings.len())?;
+        for ring in rings {
+            w.positions(ring.as_ref(), true)?;
+        }
+        Ok(w.finish())
+    }
+
+    /// A multi point of `positions`.
+    ///
+    /// # Errors
+    ///
+    /// `LengthTooLarge` for more than 2³²−1 points.
+    pub fn multi_point<P: Position>(srs_id: i32, positions: &[P]) -> Result<Vec<u8>> {
+        let mut w = Writer::new(srs_id, 9 + positions.len().saturating_mul(5 + size::<P>()));
+        w.header::<P>(4);
+        w.count(positions.len())?;
+        for p in positions {
+            w.header::<P>(1);
+            w.position(p);
+        }
+        Ok(w.finish())
+    }
+
+    /// A multi line string of `lines`, each a list of positions.
+    ///
+    /// # Errors
+    ///
+    /// `LengthTooLarge` for more than 2³²−1 lines or positions in a line.
+    pub fn multi_line_string<P: Position, L: AsRef<[P]>>(srs_id: i32, lines: &[L]) -> Result<Vec<u8>> {
+        fits(lines.len())?;
+        let body = lines
+            .iter()
+            .fold(9_usize, |n, l| n.saturating_add(9 + l.as_ref().len().saturating_mul(size::<P>())));
+        let mut w = Writer::new(srs_id, body);
+        w.header::<P>(5);
+        w.count(lines.len())?;
+        for line in lines {
+            w.header::<P>(2);
+            w.positions(line.as_ref(), false)?;
+        }
+        Ok(w.finish())
+    }
+
+    /// A multi polygon of `polygons`, each a list of rings as [`Geometry::polygon`] takes them.
+    ///
+    /// # Errors
+    ///
+    /// `LengthTooLarge` for more than 2³²−1 polygons, rings in a polygon or positions in a ring.
+    pub fn multi_polygon<P: Position, R: AsRef<[P]>, G: AsRef<[R]>>(
+        srs_id: i32,
+        polygons: &[G],
+    ) -> Result<Vec<u8>> {
+        fits(polygons.len())?;
+        let mut body = 9_usize;
+        for polygon in polygons {
+            let rings = polygon.as_ref();
+            fits(rings.len())?;
+            body = body.saturating_add(9 + rings_size(rings));
+        }
+        let mut w = Writer::new(srs_id, body);
+        w.header::<P>(6);
+        w.count(polygons.len())?;
+        for polygon in polygons {
+            w.header::<P>(3);
+            w.count(polygon.as_ref().len())?;
+            for ring in polygon.as_ref() {
+                w.positions(ring.as_ref(), true)?;
+            }
+        }
+        Ok(w.finish())
     }
 
     /// The spatial reference system id (`gpkg_spatial_ref_sys.srs_id`).
@@ -403,21 +520,49 @@ impl<'a> Geometry<'a> {
         self.wkb
     }
 
+    /// The body as typed parts with their coordinates, borrowed: see [`Shape`].
+    ///
+    /// ```
+    /// # fn main() -> Result<(), geopkg::Error> {
+    /// use geopkg::{Geometry, Shape};
+    /// let blob = Geometry::line_string(4326, &[[13.40, 52.52], [13.38, 52.51]])?;
+    /// if let Shape::LineString(line) = Geometry::parse(&blob)?.shape()? {
+    ///     for c in line {
+    ///         println!("{} {}", c.x, c.y);
+    ///     }
+    /// }
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// An extended geometry; a curve of the non-linear extension or an unknown type
+    /// (`UnsupportedGeometryType`; [`Geometry::kind`] and [`Geometry::bounds`] still answer); malformed
+    /// well-known binary, with its byte offset: a count beyond the bytes there are, a multi geometry's part of
+    /// another type, nesting deeper than 32 levels.
+    pub fn shape(&self) -> Result<Shape<'a>> {
+        if self.extended {
+            return Err(Error::new(ErrorKind::ExtendedGeometry));
+        }
+        shape::read(&mut wkb::Reader { buf: self.wkb, pos: 0 }, 0)
+    }
+
     /// Appends the geometry as a GeoJSON geometry object (RFC 7946 §3.1). Z is kept, M is dropped.
     ///
     /// # Errors
     ///
-    /// An extended geometry, a type GeoJSON cannot express (curves, surfaces), malformed well-known binary,
-    /// or nesting deeper than 32 levels. Nothing is appended on error.
+    /// Those of [`Geometry::shape`]; nothing is appended on error.
     pub fn write_geojson(&self, out: &mut String) -> Result<()> {
-        if self.extended {
-            return Err(Error::new(ErrorKind::ExtendedGeometry));
-        }
-        let mut s = String::new();
-        wkb::geojson(self.wkb, &mut s)?;
-        out.push_str(&s);
+        shape::geojson(self.shape()?, out);
         Ok(())
     }
+}
+
+/// Bytes of a polygon's rings, each closed: a size hint.
+fn rings_size<P: Position, R: AsRef<[P]>>(rings: &[R]) -> usize {
+    rings
+        .iter()
+        .fold(4_usize, |n, r| n.saturating_add(4 + (r.as_ref().len() + 1).saturating_mul(size::<P>())))
 }
 
 #[cfg(test)]

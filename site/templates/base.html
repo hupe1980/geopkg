@@ -52,7 +52,7 @@
   "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
   "url": {{ (config.base_url ~ "/") | json_encode | safe }},
   "version": {{ config.extra.version | json_encode | safe }},
-  "keywords": "GeoPackage, gpkg, OGC 12-128, SQLite file format, R-tree, spatial index, changeset, geodiff, QGIS, offline sync, WebAssembly, Rust"
+  "keywords": "GeoPackage, gpkg, OGC 12-128, WKB, geometry, line string, polygon, SQLite file format, R-tree, spatial index, changeset, geodiff, QGIS, offline sync, WebAssembly, Rust"
 }
 </script>
 {% endblock %}

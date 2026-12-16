@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0 (2026-12-16)
+
+Geometries without hand-written well-known binary or GeoJSON.
+
+### Breaking
+
+- `Geometry::point(srs_id, [x, y])` takes a position array, like the other constructors; `[x, y, z]` writes z.
+
+### Added
+
+- `Geometry::line_string`, `polygon`, `multi_point`, `multi_line_string` and `multi_polygon` build GeoPackage
+  blobs from `[x, y]` or `[x, y, z]` positions; open polygon rings are closed.
+- `Geometry::shape()`: the coordinates of any simple feature geometry as a typed view borrowed from the blob
+  (`Shape`, `Coord` with z and m, and iterators over positions, rings and parts), checked once and then
+  infallible.
+- `Value` from `&Vec<u8>`: `("geom", (&blob).into())`.
+
+### Changed
+
+- GeoJSON is written from the shape view, about 20% faster, with unchanged output. A multi geometry's parts
+  count as one level of nesting, as in the envelope reader, so both accept and refuse the same geometries.
+- The schema is read as SQLite reads it where entries are damaged: a trigger is placed by its `CREATE TRIGGER`
+  statement, and the integrity check reports an entry of unknown type.
+
 ## 0.1.0 (2026-12-15)
 
 The first release: GeoPackage files read, edited, created and validated, and the changesets QGIS and geodiff

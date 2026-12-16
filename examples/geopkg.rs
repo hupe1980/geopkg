@@ -236,7 +236,8 @@ fn create_file(path: &str, spec: &str) -> Result<(), String> {
 
 /// One operation of an `edit` script: `{"op": "insert" | "update" | "delete" | "apply", "table", "id",
 /// "values": {column: value}, "changeset": path}`; values are JSON numbers (integers, or reals with a
-/// fraction or exponent), strings, null, `{"real": n}`, `{"blob": hex}` or `{"point": [srs, x, y]}`.
+/// fraction or exponent), strings, null, `{"real": n}`, `{"blob": hex}`, `{"point": [srs, x, y]}` or
+/// `{"shape": {"srs", "type": 1..6, "coordinates"}}` (GeoJSON-style, through the geometry constructors).
 /// Runs the operations in the JSON file `ops` on the GeoPackage at `path` in one edit and writes its changeset.
 fn edit_file(path: &str, ops: &str, output: &str) -> Result<(), String> {
     let err = |e: geopkg::Error| e.to_string();
@@ -298,6 +299,13 @@ fn owned_value(value: &Json) -> Result<Owned, String> {
         Json::Object(object) if object.contains_key("real") => {
             Owned::Real(object["real"].as_f64().unwrap_or(f64::NAN))
         }
+        // Before "blob": the create oracle sends the blob it expects beside the coordinates.
+        Json::Object(object) if object.contains_key("shape") => {
+            let shape = &object["shape"];
+            let srs = i32::try_from(shape["srs"].as_i64().unwrap_or(0)).map_err(|e| e.to_string())?;
+            let kind = shape["type"].as_u64().unwrap_or(0);
+            Owned::Blob(build(srs, kind, &shape["coordinates"]).map_err(|e| e.to_string())?)
+        }
         Json::Object(object) if object.contains_key("blob") => {
             let hex = object["blob"].as_str().unwrap_or_default();
             let bytes = (0..hex.len() / 2)
@@ -309,9 +317,29 @@ fn owned_value(value: &Json) -> Result<Owned, String> {
             let point = &object["point"];
             let srs = i32::try_from(point[0].as_i64().unwrap_or(0)).map_err(|e| e.to_string())?;
             let coordinate = |i: usize| point[i].as_f64().unwrap_or(f64::NAN);
-            Owned::Blob(geopkg::Geometry::point(srs, coordinate(1), coordinate(2)))
+            Owned::Blob(geopkg::Geometry::point(srs, [coordinate(1), coordinate(2)]))
         }
         other => return Err(format!("not a value: {other}")),
+    })
+}
+
+/// A geometry of type `kind` (OGC 12-128 Annex G code, 1 to 6) from GeoJSON-style coordinates, through
+/// geopkg's constructors.
+fn build(srs: i32, kind: u64, coordinates: &Json) -> geopkg::Result<Vec<u8>> {
+    use geopkg::Geometry;
+    let position = |p: &Json| [p[0].as_f64().unwrap_or(f64::NAN), p[1].as_f64().unwrap_or(f64::NAN)];
+    let line = |l: &Json| l.as_array().into_iter().flatten().map(position).collect::<Vec<_>>();
+    let lines = |l: &Json| l.as_array().into_iter().flatten().map(line).collect::<Vec<_>>();
+    Ok(match kind {
+        1 => Geometry::point(srs, position(coordinates)),
+        2 => Geometry::line_string(srs, &line(coordinates))?,
+        3 => Geometry::polygon(srs, &lines(coordinates))?,
+        4 => Geometry::multi_point(srs, &line(coordinates))?,
+        5 => Geometry::multi_line_string(srs, &lines(coordinates))?,
+        _ => {
+            let polygons: Vec<_> = coordinates.as_array().into_iter().flatten().map(lines).collect();
+            Geometry::multi_polygon(srs, &polygons)?
+        }
     })
 }
 

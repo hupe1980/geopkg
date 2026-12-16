@@ -20,7 +20,7 @@ v = "throughout"
 
 [[extra.features]]
 title = "Read"
-text = "Layers, features in id order or in a bounding box through the R-tree, values by column name, zero-copy. Live files QGIS has open, with their WAL, read as SQLite reads them."
+text = "Layers, features in id order or in a bounding box through the R-tree, values by column name and coordinates as typed views, zero-copy. Live files QGIS has open, with their WAL, read as SQLite reads them."
 link = "@/docs/reading.md"
 [[extra.features]]
 title = "Export"
@@ -32,7 +32,7 @@ text = "Insert, update and delete in place under SQLite's lock, atomic through i
 link = "@/docs/writing.md"
 [[extra.features]]
 title = "Create"
-text = "New GeoPackage 1.4 files and layers: every geometry type with z and m, typed columns, constraints, defaults and a packed spatial index."
+text = "New GeoPackage 1.4 files and layers: every geometry type with z and m, typed columns, constraints, defaults and a packed spatial index. Points, lines and polygons from coordinates in one call."
 link = "@/docs/creating.md"
 [[extra.features]]
 title = "Validate"
@@ -94,6 +94,9 @@ a = "The OGC standard (OGC 12-128) for geodata in one file: a SQLite database wi
 q = "Do I need SQLite or GDAL installed?"
 a = "No. geopkg is pure Rust with one dependency, rustix, which takes the file lock on Unix. SQLite, GDAL and geodiff are used only as test oracles, outside the published crate."
 [[extra.faq]]
+q = "How do I write and read line strings and polygons?"
+a = "Geometry::line_string(srs_id, &[[x, y], ...]) and Geometry::polygon, multi_point, multi_line_string and multi_polygon build the blob a layer stores, with z when positions are [x, y, z]. Reading, geometry.shape() gives the coordinates as a typed view borrowed from the file: no well-known binary or GeoJSON to parse."
+[[extra.faq]]
 q = "Can I read a GeoPackage that QGIS has open?"
 a = "Yes. QGIS keeps GeoPackages in WAL mode; geopkg reads the -wal file as SQLite does and sees what QGIS has committed. Editing takes SQLite's own lock, so geopkg and QGIS never write the same file at the same time."
 [[extra.faq]]
@@ -110,7 +113,7 @@ q = "What does geopkg not do?"
 a = "SQL queries, raster tiles and gridded coverages, and coordinate transformation. It reads by table, id and bounding box."
 [[extra.faq]]
 q = "Is it ready for production?"
-a = "Version 0.1 is the first release. Every file it writes passes SQLite's integrity_check and opens in GDAL, and every changeset is accepted by geodiff; the API may still change before 1.0."
+a = "Every file it writes passes SQLite's integrity_check and opens in GDAL, and every changeset is accepted by geodiff, checked in CI on thousands of generated files. The API may still change before 1.0."
 +++
 
 {% <rust> %}
@@ -128,8 +131,8 @@ for tree in gpkg.layer("trees")?.features_in(berlin)? {
 
 // Edit in place, atomically; get geodiff's changeset.
 let mut edit = gpkg.edit()?;
-let point = Geometry::point(4326, 13.40, 52.52);
-edit.insert("trees", &[("geom", point.as_slice().into())])?;
+let point = Geometry::point(4326, [13.40, 52.52]);
+edit.insert("trees", &[("geom", (&point).into())])?;
 let changeset = edit.commit()?;
 
 // Check the file against the standard.

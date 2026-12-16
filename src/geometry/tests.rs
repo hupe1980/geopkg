@@ -1,4 +1,5 @@
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 
 use super::*;
@@ -179,4 +180,196 @@ fn deep_nesting_is_refused_without_overflow() {
         ok = outer;
     }
     assert!(geojson(&header_none(&ok)).is_ok());
+}
+
+/// Little-endian well-known binary of a type, a count and positions, as written by hand.
+fn wkb_le(t: u32, counts: &[u32], values: &[f64]) -> Vec<u8> {
+    let mut b = alloc::vec![1u8];
+    b.extend(t.to_le_bytes());
+    for c in counts {
+        b.extend(c.to_le_bytes());
+    }
+    for v in values {
+        b.extend(v.to_le_bytes());
+    }
+    b
+}
+
+fn coords(c: Coords<'_>) -> Vec<[f64; 2]> {
+    c.map(Coord::xy).collect()
+}
+
+#[test]
+fn constructors_write_what_encode_writes() {
+    let line = [[1.0, 2.0], [3.0, -4.0], [f64::NAN, 9.0]];
+    assert_eq!(
+        Geometry::line_string(7, &line).unwrap(),
+        Geometry::encode(7, &wkb_le(2, &[3], &[1.0, 2.0, 3.0, -4.0, f64::NAN, 9.0])).unwrap()
+    );
+    let line_z = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]];
+    assert_eq!(
+        Geometry::line_string(7, &line_z).unwrap(),
+        Geometry::encode(7, &wkb_le(1002, &[2], &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0])).unwrap()
+    );
+    assert_eq!(Geometry::point(7, [1.0, 2.0]), Geometry::encode(7, &wkb_le(1, &[], &[1.0, 2.0])).unwrap());
+    assert_eq!(
+        Geometry::point(7, [1.0, 2.0, 3.0]),
+        Geometry::encode(7, &wkb_le(1001, &[], &[1.0, 2.0, 3.0])).unwrap()
+    );
+    // Empty: the empty flag and no envelope.
+    let empty = Geometry::point(7, [f64::NAN, f64::NAN]);
+    assert_eq!(empty, Geometry::encode(7, &wkb_le(1, &[], &[f64::NAN, f64::NAN])).unwrap());
+    assert!(Geometry::parse(&empty).unwrap().is_empty());
+    let none: [[f64; 2]; 0] = [];
+    let empty_line = Geometry::line_string(7, &none).unwrap();
+    assert_eq!(empty_line, Geometry::encode(7, &wkb_le(2, &[0], &[])).unwrap());
+    assert!(Geometry::parse(&empty_line).unwrap().is_empty());
+    let empty_polygon = Geometry::polygon::<[f64; 2], [[f64; 2]; 0]>(7, &[]).unwrap();
+    assert_eq!(empty_polygon, Geometry::encode(7, &wkb_le(3, &[0], &[])).unwrap());
+
+    // A polygon's open ring is closed; a closed one is kept; a hole as a Vec.
+    let polygon = Geometry::polygon(
+        7,
+        &[vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]], vec![[1.0, 1.0], [2.0, 1.0], [1.0, 1.0]]],
+    )
+    .unwrap();
+    let mut body = wkb_le(3, &[2, 4], &[0.0, 0.0, 4.0, 0.0, 4.0, 4.0, 0.0, 0.0]);
+    body.extend(3u32.to_le_bytes());
+    for v in [1.0f64, 1.0, 2.0, 1.0, 1.0, 1.0] {
+        body.extend(v.to_le_bytes());
+    }
+    assert_eq!(polygon, Geometry::encode(7, &body).unwrap());
+
+    let mut mp = wkb_le(4, &[2], &[]);
+    mp.extend(wkb_le(1, &[], &[1.0, 2.0]));
+    mp.extend(wkb_le(1, &[], &[3.0, 4.0]));
+    assert_eq!(
+        Geometry::multi_point(7, &[[1.0, 2.0], [3.0, 4.0]]).unwrap(),
+        Geometry::encode(7, &mp).unwrap()
+    );
+    let mut ml = wkb_le(5, &[2], &[]);
+    ml.extend(wkb_le(2, &[2], &[0.0, 0.0, 1.0, 1.0]));
+    ml.extend(wkb_le(2, &[0], &[]));
+    assert_eq!(
+        Geometry::multi_line_string(7, &[&[[0.0, 0.0], [1.0, 1.0]][..], &[]]).unwrap(),
+        Geometry::encode(7, &ml).unwrap()
+    );
+    let mut mpoly = wkb_le(1006, &[1], &[]);
+    mpoly.extend(wkb_le(1003, &[1, 4], &[0.0, 0.0, 1.0, 1.0, 0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0]));
+    assert_eq!(
+        Geometry::multi_polygon(7, &[[[[0.0, 0.0, 1.0], [1.0, 0.0, 2.0], [1.0, 1.0, 1.0]]]]).unwrap(),
+        Geometry::encode(7, &mpoly).unwrap()
+    );
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn counts_beyond_u32_are_refused() {
+    // Zero-sized rings: four billion of them take no memory.
+    let rings = alloc::vec![[[0.0f64; 2]; 0]; 1 << 32];
+    assert!(matches!(Geometry::polygon(0, &rings).unwrap_err().kind(), ErrorKind::LengthTooLarge(_)));
+    assert!(matches!(
+        Geometry::multi_line_string(0, &rings).unwrap_err().kind(),
+        ErrorKind::LengthTooLarge(_)
+    ));
+    assert!(matches!(
+        Geometry::multi_polygon(0, &[&rings[..]]).unwrap_err().kind(),
+        ErrorKind::LengthTooLarge(_)
+    ));
+}
+
+#[test]
+fn shapes_give_the_coordinates() {
+    let blob = Geometry::line_string(4326, &[[13.4, 52.5], [13.5, 52.6]]).unwrap();
+    let g = Geometry::parse(&blob).unwrap();
+    let Shape::LineString(line) = g.shape().unwrap() else { panic!() };
+    assert_eq!(line.len(), 2);
+    assert_eq!(line.clone().next_back().map(Coord::xy), Some([13.5, 52.6]));
+    assert_eq!(coords(line), [[13.4, 52.5], [13.5, 52.6]]);
+
+    // Big-endian XYZM point, XYM line: z and m come through.
+    let Shape::Point(Some(p)) =
+        Geometry::parse(&header_none(&wkb_be(3001, &be(&[1.0, 2.0, 3.0, 4.0])))).unwrap().shape().unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(p, Coord { x: 1.0, y: 2.0, z: Some(3.0), m: Some(4.0) });
+    let mut xym = count(1).to_vec();
+    xym.extend(be(&[1.0, 2.0, 9.0]));
+    let blob = header_none(&wkb_be(2002, &xym));
+    let Shape::LineString(mut line) = Geometry::parse(&blob).unwrap().shape().unwrap() else { panic!() };
+    assert_eq!(line.next(), Some(Coord { x: 1.0, y: 2.0, z: None, m: Some(9.0) }));
+    let empty = Geometry::point(0, [f64::NAN, f64::NAN]);
+    assert!(matches!(Geometry::parse(&empty).unwrap().shape().unwrap(), Shape::Point(None)));
+
+    // Polygons: the exterior first; multi parts typed, each with its own byte order.
+    let blob = Geometry::multi_polygon(0, &[vec![vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], vec![]]).unwrap();
+    let Shape::MultiPolygon(mut polygons) = Geometry::parse(&blob).unwrap().shape().unwrap() else {
+        panic!()
+    };
+    assert_eq!(polygons.len(), 2);
+    let mut first = polygons.next().unwrap();
+    assert_eq!(coords(first.next().unwrap()), [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]);
+    assert!(first.next().is_none());
+    assert_eq!(polygons.next().unwrap().len(), 0);
+    assert!(polygons.next().is_none());
+
+    let mut gc = count(3).to_vec();
+    gc.extend(wkb_be(1, &be(&[5.0, 6.0])));
+    gc.extend(wkb_le(2, &[1], &[7.0, 8.0]));
+    let mut inner = count(1).to_vec();
+    inner.extend(wkb_be(1, &be(&[f64::NAN, f64::NAN])));
+    gc.extend(wkb_be(4, &inner));
+    let blob = header_none(&wkb_be(7, &gc));
+    let Shape::GeometryCollection(parts) = Geometry::parse(&blob).unwrap().shape().unwrap() else { panic!() };
+    let parts: Vec<Shape<'_>> = parts.collect();
+    assert_eq!(
+        parts.iter().map(Shape::geometry_type).collect::<Vec<_>>(),
+        [GeometryType::Point, GeometryType::LineString, GeometryType::MultiPoint]
+    );
+    let Shape::MultiPoint(points) = parts[2].clone() else { panic!() };
+    assert_eq!(points.collect::<Vec<_>>(), [None]);
+    assert_eq!(alloc::format!("{:?}", parts[1]), "LineString([Coord { x: 7.0, y: 8.0, z: None, m: None }])");
+
+    // Trailing bytes after a complete body are ignored, as by the envelope reader.
+    let mut trailing = Geometry::point(0, [1.0, 2.0]);
+    trailing.extend_from_slice(b"junk");
+    assert!(matches!(Geometry::parse(&trailing).unwrap().shape().unwrap(), Shape::Point(Some(_))));
+}
+
+#[test]
+fn a_shape_built_back_is_the_same_blob() {
+    let blob = Geometry::multi_line_string(
+        9,
+        &[vec![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], vec![[7.0, 8.0, 9.0], [1.0, 1.0, 1.0]]],
+    )
+    .unwrap();
+    let Shape::MultiLineString(lines) = Geometry::parse(&blob).unwrap().shape().unwrap() else { panic!() };
+    let lines: Vec<Vec<[f64; 3]>> =
+        lines.map(|l| l.map(|c| [c.x, c.y, c.z.unwrap_or_default()]).collect()).collect();
+    assert_eq!(Geometry::multi_line_string(9, &lines).unwrap(), blob);
+}
+
+#[test]
+fn malformed_bodies_are_refused_before_any_walk() {
+    // A polygon whose second ring claims more positions than there are bytes.
+    let mut poly = count(2).to_vec();
+    poly.extend(count(1));
+    poly.extend(be(&[0.0, 0.0]));
+    poly.extend(count(5));
+    poly.extend(be(&[0.0, 0.0]));
+    let err = Geometry::parse(&header_none(&wkb_be(3, &poly))).unwrap().shape().unwrap_err();
+    assert!(matches!(err.kind(), ErrorKind::LengthTooLarge(5)));
+    assert_eq!(err.offset(), Some(29));
+    // A truncated point names where its bytes end.
+    let err = Geometry::parse(&header_none(&wkb_be(1, &be(&[1.0])))).unwrap().shape().unwrap_err();
+    assert_eq!((err.kind(), err.offset()), (&ErrorKind::UnexpectedEnd, Some(13)));
+    // A collection whose second part is a curve.
+    let mut gc = count(2).to_vec();
+    gc.extend(wkb_be(1, &be(&[5.0, 6.0])));
+    gc.extend(wkb_be(8, &count(0)));
+    assert_eq!(
+        Geometry::parse(&header_none(&wkb_be(7, &gc))).unwrap().shape().unwrap_err().kind(),
+        &ErrorKind::UnsupportedGeometryType(8)
+    );
 }

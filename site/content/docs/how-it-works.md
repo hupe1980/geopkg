@@ -22,7 +22,8 @@ features, attributes and raster tiles. Inside, a few tables describe the rest:
 A feature table is an ordinary table: an integer primary key (the feature id), a geometry column, and any
 other columns. Each geometry is a blob: a small header with the reference system and, usually, the envelope,
 followed by the geometry as well-known binary (§2.1.3). geopkg reads the envelope from the header when it is
-there, and computes it from the coordinates when it is not.
+there, and computes it from the coordinates when it is not. `Geometry::shape` reads the well-known binary in
+place, and the constructors write header and body in one pass.
 
 geopkg writes GeoPackage 1.4 and reads 1.0 to 1.4. [Validating](@/docs/validating.md) lists the requirements
 it checks.

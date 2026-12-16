@@ -11,7 +11,7 @@ SQLite session extension read the same way.
 
 ```toml
 [dependencies]
-geopkg = "0.1"
+geopkg = "0.2"
 ```
 
 ## Read one

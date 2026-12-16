@@ -91,7 +91,7 @@ fn an_edit_writes_rows_and_returns_their_changeset() {
     let before = GeoPackage::from_bytes(fixture()).unwrap();
     let mut gpkg = before.clone();
     let mut edit = gpkg.edit().unwrap();
-    let point = Geometry::point(4326, 20.5, 60.25);
+    let point = Geometry::point(4326, [20.5, 60.25]);
     let id = edit.insert("points", &[("geom", point.as_slice().into()), ("name", "Linde".into())]).unwrap();
     assert_eq!(id, 1003);
     // The edit reads its own changes.
@@ -140,8 +140,8 @@ fn sessions_of_random_edits_keep_every_structure() {
         for _ in 0..(20 + rng.below(200)) {
             let geom = match rng.below(10) {
                 0 => None,
-                1 => Some(Geometry::point(4326, f64::NAN, f64::NAN)),
-                _ => Some(Geometry::point(4326, 6.0 + rng.unit() * 9.0, 47.0 + rng.unit() * 8.0)),
+                1 => Some(Geometry::point(4326, [f64::NAN, f64::NAN])),
+                _ => Some(Geometry::point(4326, [6.0 + rng.unit() * 9.0, 47.0 + rng.unit() * 8.0])),
             };
             let pick = |rng: &mut Rng, ids: &Vec<i64>| ids[rng.below(ids.len() as u64) as usize];
             match rng.below(6) {
@@ -221,7 +221,7 @@ fn a_file_is_edited_in_place_under_a_lock() {
     // A second edit of the same file in this process is refused while the first holds the lock.
     let mut other = GeoPackage::open(&path).unwrap();
     assert_eq!(other.edit().unwrap_err().kind(), &ErrorKind::Busy);
-    edit.insert("points", &[("geom", Geometry::point(4326, 1.0, 2.0).as_slice().into())]).unwrap();
+    edit.insert("points", &[("geom", Geometry::point(4326, [1.0, 2.0]).as_slice().into())]).unwrap();
     edit.commit().unwrap();
     assert!(!dir.join("points.gpkg-journal").exists());
     assert_eq!(gpkg.layer("points").unwrap().count().unwrap(), 1003);
@@ -243,7 +243,7 @@ fn applying_a_changeset_and_its_inverse_is_the_identity() {
     let mut edit = changed.edit().unwrap();
     edit.insert(
         "points",
-        &[("geom", Geometry::point(4326, 9.0, 50.0).as_slice().into()), ("name", "new".into())],
+        &[("geom", Geometry::point(4326, [9.0, 50.0]).as_slice().into()), ("name", "new".into())],
     )
     .unwrap();
     edit.update("points", 3, &[("name", Value::Null)]).unwrap();
@@ -437,7 +437,7 @@ fn the_same_session_in_memory_and_on_disk_gives_the_same_file() {
     let session = |edit: &mut geopkg::Edit<'_>| {
         let mut rng = Rng(5);
         for i in 0..300 {
-            let point = Geometry::point(4326, rng.unit() * 40.0, rng.unit() * 70.0);
+            let point = Geometry::point(4326, [rng.unit() * 40.0, rng.unit() * 70.0]);
             match i % 3 {
                 0 => drop(
                     edit.insert("points", &[("geom", point.as_slice().into()), ("name", "x".into())])
@@ -484,7 +484,7 @@ fn edits_of_damaged_files_are_errors_not_panics() {
         let Ok(mut edit) = gpkg.edit() else { return };
         for _ in 0..8 {
             let id = 1 + rng.below(1002) as i64;
-            let point = Geometry::point(4326, rng.unit() * 40.0, rng.unit() * 70.0);
+            let point = Geometry::point(4326, [rng.unit() * 40.0, rng.unit() * 70.0]);
             let _ = edit.insert("points", &[("geom", point.as_slice().into()), ("name", "x".into())]);
             let _ = edit.update("points", id, &[("geom", point.as_slice().into())]);
             let _ = edit.delete("points", id + 1);
